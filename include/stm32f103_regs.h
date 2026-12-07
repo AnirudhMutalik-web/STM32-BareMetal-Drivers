@@ -24,6 +24,29 @@ typedef struct {
     volatile uint32_t CTRL, LOAD, VAL, CALIB;
 } SysTick_TypeDef;
 
+typedef struct {
+    volatile uint32_t SR, DR, BRR, CR1, CR2, CR3, GTPR;
+} USART_TypeDef;
+
+typedef struct {
+    volatile uint32_t ISER[8];
+} NVIC_TypeDef;
+
+/* USART bits */
+#define USART_SR_PE     (1u << 0)
+#define USART_SR_FE     (1u << 1)
+#define USART_SR_NE     (1u << 2)
+#define USART_SR_ORE    (1u << 3)
+#define USART_SR_RXNE   (1u << 5)
+#define USART_SR_TXE    (1u << 7)
+#define USART_CR1_RE     (1u << 2)
+#define USART_CR1_TE     (1u << 3)
+#define USART_CR1_RXNEIE (1u << 5)
+#define USART_CR1_UE     (1u << 13)
+/* RCC enable bits */
+#define RCC_APB2ENR_USART1EN (1u << 14)
+#define RCC_APB1ENR_USART2EN (1u << 17)   /* USART3 = bit 18 */
+
 /* RCC bits */
 #define RCC_CR_HSEON      (1u << 16)
 #define RCC_CR_HSERDY     (1u << 17)
@@ -54,12 +77,18 @@ extern GPIO_TypeDef mock_gpioa, mock_gpiob, mock_gpioc;
 extern RCC_TypeDef  mock_rcc;
 extern FLASH_TypeDef mock_flash;
 extern SysTick_TypeDef mock_systick;
+extern USART_TypeDef mock_usart1, mock_usart2, mock_usart3;
+extern NVIC_TypeDef mock_nvic;
 #define GPIOA (&mock_gpioa)
 #define GPIOB (&mock_gpiob)
 #define GPIOC (&mock_gpioc)
 #define RCC   (&mock_rcc)
 #define FLASH (&mock_flash)
 #define SysTick (&mock_systick)
+#define USART1 (&mock_usart1)
+#define USART2 (&mock_usart2)
+#define USART3 (&mock_usart3)
+#define NVIC   (&mock_nvic)
 #else
 #define GPIOA ((GPIO_TypeDef *)0x40010800UL)
 #define GPIOB ((GPIO_TypeDef *)0x40010C00UL)
@@ -67,6 +96,10 @@ extern SysTick_TypeDef mock_systick;
 #define RCC   ((RCC_TypeDef  *)0x40021000UL)
 #define FLASH ((FLASH_TypeDef *)0x40022000UL)
 #define SysTick ((SysTick_TypeDef *)0xE000E010UL)
+#define USART1 ((USART_TypeDef *)0x40013800UL)
+#define USART2 ((USART_TypeDef *)0x40004400UL)
+#define USART3 ((USART_TypeDef *)0x40004800UL)
+#define NVIC   ((NVIC_TypeDef  *)0xE000E100UL)
 #endif
 
 #endif
