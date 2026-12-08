@@ -158,4 +158,6 @@ extern ADC_TypeDef mock_adc1;
 #define ADC1   ((ADC_TypeDef   *)0x40012400UL)
 #endif
 
+#include "spi_regs.h"
+#include "i2c_regs.h"
 #endif

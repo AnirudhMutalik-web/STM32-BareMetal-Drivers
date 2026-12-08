@@ -9,3 +9,5 @@ TIM_TypeDef mock_tim2, mock_tim3, mock_tim4;
 EXTI_TypeDef mock_exti;
 AFIO_TypeDef mock_afio;
 ADC_TypeDef mock_adc1;
+SPI_TypeDef mock_spi1, mock_spi2;
+I2C_TypeDef mock_i2c1, mock_i2c2;
