@@ -6,8 +6,9 @@ Register-level peripheral drivers for the **STM32F103** (ARM Cortex-M3, "Blue Pi
 without HAL or CMSIS. The drivers are unit-tested on a PC against mocked registers, cross-compiled for
 Cortex-M3, and statically analysed on every push.
 
-> **Status:** host-tested and CI-verified. **Not yet validated on real hardware**: see
-> [Hardware validation status](#hardware-validation-status) for exactly what that means.
+> **Status:** host-tested, CI-verified, and **partly validated on a real Blue Pill**: the on-board
+> self-test passes 4/4 checks (ADC, SPI2, USART2, PWM to EXTI). See
+> [Hardware validation status](#hardware-validation-status) for exactly what has and has not been confirmed.
 
 ## What is in here
 
@@ -56,11 +57,28 @@ sudo apt install build-essential gcc-arm-none-eabi cppcheck   # Ubuntu / WSL
 make test         # build and run all host unit tests
 make arm-check    # cross-compile every driver for Cortex-M3 (-Wall -Wextra -Werror -Wconversion)
 make lint         # cppcheck static analysis, fails on any finding
+make firmware     # link build/blinky.bin and build/selftest.bin for the board
 ```
 
-CI (`.github/workflows/ci.yml`) runs these three commands on every push.
+CI (`.github/workflows/ci.yml`) runs `test`, `arm-check` and `lint` on every push.
+
+## Running on the board
+
+The firmware is flashed through the STM32's built-in UART bootloader with a USB-to-serial adapter on
+USART1 (PA9/PA10), so no ST-Link is needed.
+
+1. `make firmware`
+2. Set BOOT0 = 1, BOOT1 = 0, press reset.
+3. In STM32CubeProgrammer: UART, 57600 baud, even parity, Connect. Program `build/selftest.bin` at
+   `0x08000000` with verification on, then Disconnect.
+4. Set BOOT0 = 0, open a terminal at 115200 8N1 on the same port, press reset.
+
+The self-test needs three jumper wires: **PB15-PB14** (SPI2 MOSI to MISO), **PA2-PA3** (USART2 TX to RX)
+and **PA6-PA7** (TIM3 PWM output into an EXTI input). Type `r` in the terminal to run it again.
 
 ## Test results
+
+### Host unit tests
 
 All 10 test programs pass: **294 checks, 0 failures**.
 
@@ -76,6 +94,44 @@ All 10 test programs pass: **294 checks, 0 failures**.
 | `test_adc` | 39 | Sample-time register boundaries (channels 9/10/17), 12-bit masking, rounding |
 | `test_spi` | 23 | All four modes, baud divider bits, timeouts on TXE/RXNE/BSY |
 | `test_i2c` | 52 | CCR/TRISE maths, write/NACK/busy, read sequences for 1, 2 and 3+ bytes, STOP on every failure |
+
+### On-board self-test (Blue Pill, December 2026)
+
+```
+boot: 72 MHz clock OK
+--- self-test start ---
+[PASS] ADC - VDDA 3301 mV, chip temperature 27.3 C
+[PASS] SPI2 loopback - 8/8 bytes matched
+[PASS] USART2 loopback - 8/8 bytes matched, no line errors
+[PASS] PWM -> EXTI - counted 1000 rising edges in 1000 ms (expected 1000)
+--- result: 4 passed, 0 failed ---
+```
+
+### Blinky (Blue Pill, December 2026)
+
+`build/blinky.bin` was flashed first. After reset it printed the 72 MHz boot message over USART1 and then
+a running seconds count. The on-board LED on PC13 blinked once per second, and the USB-serial adapter's
+TX light flashed in step with each line. Over about 30 seconds the count matched a phone stopwatch,
+which roughly confirms the 72 MHz clock: if the PLL had not engaged and the chip were still on its
+8 MHz internal clock, the count would have run about 9 times slower.
+
+### Hardware finding: internal reference lower than specified
+
+The first run failed the ADC check: it reported VDDA = 3700 mV and a chip temperature of -12.6 °C.
+The board's 3.3 V regulator cannot produce 3.7 V, so the supply was not the problem. The ADC setup was
+checked and is correct (239.5-cycle sampling on channels 16/17, 12 MHz ADC clock, calibration first,
+first reading discarded).
+
+Working back from the raw reading, this chip's internal reference (Vrefint) is about **1.07 V**, below
+ST's specified 1.16 to 1.24 V. The chip is marked STM32F103C8T6, but a reference outside ST's range
+suggests a compatible (non-ST) part, which is common on Blue Pill boards. The temperature sensor was not
+at fault: recomputing the same raw reading with VDDA = 3.3 V gives about 27 °C.
+
+Fix: `examples/selftest/main.c` now uses a per-board constant, `VREFINT_MV` (1070 for this board,
+1200 for a genuine ST part), instead of a hard-coded 1.20 V. With it the check passes and the
+temperature reads a plausible 27.3 °C. Note that VDDA ≈ 3300 mV follows from calibrating against an
+assumed 3.3 V supply; the independent confirmation is the temperature. Measuring the 3.3 V pin with a
+multimeter is still to do.
 
 ## Design decisions
 
@@ -120,8 +176,9 @@ TIM2 share PA2/PA3.
 
 Honest list of what this project does **not** do:
 
-- **Not validated on hardware yet.** Register values come from the reference manual (RM0008) and were
-  checked with mocks, which verify driver logic but not real peripheral behaviour.
+- **Hardware validation is partial.** ADC, SPI2, USART1/2, TIM3 PWM and EXTI are confirmed on one board;
+  I2C and several checklist items below are not yet. Other register values come from the reference
+  manual (RM0008) and are checked only with mocks.
 - **Mocks are plain memory.** They do not emulate write-1-to-clear flags, separate TX/RX data registers,
   or hardware-cleared bits, so some paths (ADC calibration success, I2C timing races) can only be proven on a board.
 - **Fixed clock assumption.** Drivers expect the 72 MHz configuration set by `rcc_init_72mhz()`; bus clocks
@@ -130,26 +187,41 @@ Honest list of what this project does **not** do:
   setup). **ADC:** ADC1, software-triggered single reads, no scan mode or DMA. **SPI:** master only, 8-bit,
   chip select is the caller's job. **I2C:** master only, 7-bit addresses, no repeated start, bus errors and
   arbitration loss not handled. **EXTI:** no debouncing; callbacks run in interrupt context.
-- **No DMA, no low-power modes, no startup code or linker script in this repository yet.** Linking a
-  runnable firmware image is planned next (see below).
+- **No DMA, no low-power modes.**
+- **Vrefint varies between boards.** VDDA measurement relies on a per-board `VREFINT_MV` value;
+  boards with compatible (non-ST) chips may need their own (see the hardware finding above).
 - Not production-certified. This is a documented, tested learning and portfolio project.
 
 ## Hardware validation status
 
-Planned once the Blue Pill is available. Checked boxes will be added as each is confirmed on a board.
+Confirmed on a Blue Pill with the blinky and self-test firmware (December 2026):
 
-- [ ] GPIO: blink PC13, read a button
-- [ ] RCC: confirm 72 MHz by measuring a PWM or MCO output
-- [ ] UART: loopback and echo at 115200
+- [x] RCC: PLL locks and the system switches to 72 MHz at boot
+- [x] RCC + SysTick: blinky's seconds count matched a phone stopwatch over about 30 s (rough
+  independent check of the 72 MHz clock)
+- [x] GPIO: PC13 LED blinks once per second (blinky)
+- [x] SysTick + PWM: 1000 PWM edges counted in 1000 ms of SysTick time (the two agree; both come from
+  the same clock, so this is not an independent frequency measurement)
+- [x] UART: USART1 console at 115200 (TX and RX), USART2 loopback 8/8 bytes with no line errors
+- [x] PWM to EXTI: TIM3 output on PA6 counted by a rising-edge interrupt on PA7
+- [x] ADC: calibration, internal temperature sensor and Vrefint (see the hardware finding above)
+- [x] SPI: SPI2 loopback, 8/8 bytes
+- [x] GPIO: alternate-function and input modes used by all of the above
+
+Still to do:
+
+- [ ] GPIO: read a button
+- [ ] RCC: measure 72 MHz precisely on MCO or a PWM output (the stopwatch check is only accurate to about 1 %)
 - [ ] PWM: LED brightness and oscilloscope frequency check
 - [ ] EXTI: button interrupt with debounce
-- [ ] ADC: potentiometer and internal temperature sensor
-- [ ] SPI / I2C: talk to a real device
+- [ ] ADC: potentiometer on an external channel; measure the 3.3 V pin with a multimeter
+- [ ] SPI: talk to a real device
+- [ ] I2C: talk to a real device
 
 ## Roadmap
 
-1. Startup code, linker script and an example firmware image (`make firmware`) so the drivers run on the board.
-2. Hardware validation pass (checklist above), updating tests where the real chip disagrees with the mocks.
+1. ~~Startup code, linker script and an example firmware image (`make firmware`) so the drivers run on the board.~~ Done.
+2. Hardware validation pass (checklist above, in progress), updating tests where the real chip disagrees with the mocks.
 3. I2C repeated start and bus-error recovery; interrupt-driven UART TX.
 
 ## Related projects
