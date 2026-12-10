@@ -17,8 +17,8 @@
 #include "uart.h"
 #include "exti.h"
 #include "adc.h"
-#define VREFINT_MV 1070u  /* this board; ST typical 1200, assumes VDDA = 3.3 V */
 #include "spi.h"
+#define VREFINT_MV 1070u  /* this board; ST typical 1200, assumes VDDA = 3.3 V */
 
 static uint32_t g_hz;
 static int g_pass, g_fail;
