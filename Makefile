@@ -22,3 +22,4 @@ $(BUILD):
 	mkdir -p $@
 clean:
 	rm -rf $(BUILD)
+include firmware.mk
