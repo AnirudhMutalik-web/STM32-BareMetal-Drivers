@@ -24,13 +24,14 @@ int main(void)
     uint32_t hz = (rcc_init_72mhz() == RCC_OK) ? SYSCLK_HZ : 8000000u;
     (void)systick_init(hz, 1000u);
 
+    /* Start the USART before switching its TX pin to the alternate function, so the line never glitches. */
+    (void)uart_init(UART_1, 115200u, hz);       /* USART1 sits on APB2 = SYSCLK */
     (void)gpio_init(GPIO_PORT_C, 13, GPIO_MODE_OUTPUT_PP, GPIO_SPEED_2MHZ);
     (void)gpio_init(GPIO_PORT_A, 6,  GPIO_MODE_AF_PP,     GPIO_SPEED_50MHZ);
     (void)gpio_init(GPIO_PORT_A, 9,  GPIO_MODE_AF_PP,     GPIO_SPEED_50MHZ);
     (void)gpio_init(GPIO_PORT_A, 10, GPIO_MODE_INPUT_FLOATING, GPIO_SPEED_2MHZ);
 
     (void)pwm_init(PWM_TIM3, 1, 1000u, hz);     /* 1 kHz; timer clock equals SYSCLK with APB1 at /2 */
-    (void)uart_init(UART_1, 115200u, hz);       /* USART1 sits on APB2 = SYSCLK */
 
     print(hz == SYSCLK_HZ ? "boot: 72 MHz clock OK\r\n" : "boot: crystal failed, running at 8 MHz\r\n");
 
