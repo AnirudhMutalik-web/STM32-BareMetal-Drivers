@@ -57,7 +57,7 @@ sudo apt install build-essential gcc-arm-none-eabi cppcheck   # Ubuntu / WSL
 make test         # build and run all host unit tests
 make arm-check    # cross-compile every driver for Cortex-M3 (-Wall -Wextra -Werror -Wconversion)
 make lint         # cppcheck static analysis, fails on any finding
-make firmware     # link build/blinky.bin and build/selftest.bin for the board
+make firmware     # link build/blinky.bin, selftest.bin and button.bin for the board
 ```
 
 CI (`.github/workflows/ci.yml`) runs `test`, `arm-check` and `lint` on every push.
@@ -114,6 +114,15 @@ a running seconds count. The on-board LED on PC13 blinked once per second, and t
 TX light flashed in step with each line. Over about 30 seconds the count matched a phone stopwatch,
 which roughly confirms the 72 MHz clock: if the PLL had not engaged and the chip were still on its
 8 MHz internal clock, the count would have run about 9 times slower.
+
+### Button test (Blue Pill, December 2026)
+
+`build/button.bin` counts presses on PA0 two ways: polling every 1 ms with a 20 ms debounce, and a both-edge
+EXTI interrupt that only timestamps each edge, with the press accepted after 20 ms of quiet. There was no
+push button, so a hand-held jumper wire touched GND, which bounces far more than a real button. Three runs of
+10 presses each gave polling 10/10 and interrupt 10/10 with 272, 143 and 855 raw edges (a clean button gives
+20). An earlier version that restarted its 20 ms window on every edge counted only 5 and 6 of 10 under the
+same chatter, which is why the interrupt now timestamps edges and decides after the line goes quiet.
 
 ### Hardware finding: internal reference lower than specified
 
@@ -207,13 +216,13 @@ Confirmed on a Blue Pill with the blinky and self-test firmware (December 2026):
 - [x] ADC: calibration, internal temperature sensor and Vrefint (see the hardware finding above)
 - [x] SPI: SPI2 loopback, 8/8 bytes
 - [x] GPIO: alternate-function and input modes used by all of the above
+- [x] GPIO: read a button (button test: PA0 to GND with the internal pull-up, 20 ms polling debounce, 10/10 presses in three runs)
+- [x] EXTI: button interrupt with debounce (both-edge interrupt on PA0, press accepted after 20 ms of quiet, 10/10 presses in three runs)
 
 Still to do:
 
-- [ ] GPIO: read a button
 - [ ] RCC: measure 72 MHz precisely on MCO or a PWM output (the stopwatch check is only accurate to about 1 %)
 - [ ] PWM: LED brightness and oscilloscope frequency check
-- [ ] EXTI: button interrupt with debounce
 - [ ] ADC: potentiometer on an external channel; measure the 3.3 V pin with a multimeter
 - [ ] SPI: talk to a real device
 - [ ] I2C: talk to a real device
