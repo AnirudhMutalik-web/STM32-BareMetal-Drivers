@@ -57,7 +57,7 @@ sudo apt install build-essential gcc-arm-none-eabi cppcheck   # Ubuntu / WSL
 make test         # build and run all host unit tests
 make arm-check    # cross-compile every driver for Cortex-M3 (-Wall -Wextra -Werror -Wconversion)
 make lint         # cppcheck static analysis, fails on any finding
-make firmware     # link build/blinky.bin, selftest.bin and button.bin for the board
+make firmware     # link build/blinky.bin, selftest.bin, button.bin and i2cscan.bin for the board
 ```
 
 CI (`.github/workflows/ci.yml`) runs `test`, `arm-check` and `lint` on every push.
@@ -123,6 +123,14 @@ push button, so a hand-held jumper wire touched GND, which bounces far more than
 10 presses each gave polling 10/10 and interrupt 10/10 with 272, 143 and 855 raw edges (a clean button gives
 20). An earlier version that restarted its 20 ms window on every edge counted only 5 and 6 of 10 under the
 same chatter, which is why the interrupt now timestamps edges and decides after the line goes quiet.
+
+### I2C bus scan (Blue Pill, December 2026)
+
+`build/i2cscan.bin` probes every 7-bit address from 0x08 to 0x77 on I2C1 (PB6 = SCL, PB7 = SDA) at 100 kHz,
+with one pull-up resistor from each line to 3.3 V and no device on the bus. Both lines idled high, and all
+112 addresses ended in a NACK with 0 timeouts and 0 bus-busy errors. This shows the start condition, address
+byte, NACK detection, STOP and the bounded waits work on real hardware. It does not show reading or writing
+data, because nothing answered, so the I2C checklist item stays open until a real device is read.
 
 ### Hardware finding: internal reference lower than specified
 
@@ -225,7 +233,7 @@ Still to do:
 - [ ] PWM: LED brightness and oscilloscope frequency check
 - [ ] ADC: potentiometer on an external channel; measure the 3.3 V pin with a multimeter
 - [ ] SPI: talk to a real device
-- [ ] I2C: talk to a real device
+- [ ] I2C: talk to a real device (bus scan passed with pull-ups only, so reading a device register is still needed)
 
 ## Roadmap
 
