@@ -57,7 +57,7 @@ sudo apt install build-essential gcc-arm-none-eabi cppcheck   # Ubuntu / WSL
 make test         # build and run all host unit tests
 make arm-check    # cross-compile every driver for Cortex-M3 (-Wall -Wextra -Werror -Wconversion)
 make lint         # cppcheck static analysis, fails on any finding
-make firmware     # link build/blinky.bin, selftest.bin, button.bin and i2cscan.bin for the board
+make firmware     # link build/blinky.bin, selftest.bin, button.bin, i2cscan.bin and i2cloop.bin for the board
 ```
 
 CI (`.github/workflows/ci.yml`) runs `test`, `arm-check` and `lint` on every push.
@@ -131,6 +131,19 @@ with one pull-up resistor from each line to 3.3 V and no device on the bus. Both
 112 addresses ended in a NACK with 0 timeouts and 0 bus-busy errors. This shows the start condition, address
 byte, NACK detection, STOP and the bounded waits work on real hardware. It does not show reading or writing
 data, because nothing answered, so the I2C checklist item stays open until a real device is read.
+
+### I2C loopback (Blue Pill, December 2026)
+
+`build/i2cloop.bin` wires PB6 to PB10 (SCL) and PB7 to PB11 (SDA) with the same two pull-ups. I2C1 is the driver
+under test as master; I2C2 is a slave at 0x42 serviced from an interrupt handler, which stores written bytes
+and returns A0, A1, A2, ... when read. With both peripherals reset before each check, 9 of 9 passed: 3-byte,
+1-byte and zero-length writes, reads of 2, 3, 6 and 1 bytes (the 2-byte path uses POS), a NACK from a wrong
+address, and a good transfer straight after that NACK.
+
+Known limit of this test: in the first version, which did not reset between checks, a 2-byte read right after a
+1-byte read timed out and the bus stayed busy, so later checks failed too. Each check passes when started clean,
+which points at leftover state in the test slave after a NACKed read rather than at the driver, but this test
+does not prove that. Reading a real device is the check that settles it.
 
 ### Hardware finding: internal reference lower than specified
 
@@ -226,6 +239,7 @@ Confirmed on a Blue Pill with the blinky and self-test firmware (December 2026):
 - [x] GPIO: alternate-function and input modes used by all of the above
 - [x] GPIO: read a button (button test: PA0 to GND with the internal pull-up, 20 ms polling debounce, 10/10 presses in three runs)
 - [x] EXTI: button interrupt with debounce (both-edge interrupt on PA0, press accepted after 20 ms of quiet, 10/10 presses in three runs)
+- [x] I2C: loopback on one board (I2C1 master driver against an I2C2 slave on the same wires: writes, 1/2/3/6-byte reads, NACK on a wrong address, 9/9 checks)
 
 Still to do:
 
@@ -233,11 +247,11 @@ Still to do:
 - [ ] PWM: LED brightness and oscilloscope frequency check
 - [ ] ADC: potentiometer on an external channel; measure the 3.3 V pin with a multimeter
 - [ ] SPI: talk to a real device
-- [ ] I2C: talk to a real device (bus scan passed with pull-ups only, so reading a device register is still needed)
+- [ ] I2C: talk to a real device (the loopback slave is this repository's own code, so reading a real sensor register is still needed)
 
 ## Roadmap
 
-1. ~~Startup code, linker script and an example firmware image (`make firmware`) so the drivers run on the board.~~ Done.
+1. Done: startup code, linker script and an example firmware image (`make firmware`) so the drivers run on the board.
 2. Hardware validation pass (checklist above, in progress), updating tests where the real chip disagrees with the mocks.
 3. I2C repeated start and bus-error recovery; interrupt-driven UART TX.
 
