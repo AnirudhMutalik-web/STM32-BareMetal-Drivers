@@ -13,3 +13,5 @@ jobs:
         run: make arm-check
       - name: Static analysis
         run: make lint
+      - name: Build example firmware
+        run: make firmware

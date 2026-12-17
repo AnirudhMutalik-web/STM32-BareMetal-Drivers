@@ -60,7 +60,7 @@ make lint         # cppcheck static analysis, fails on any finding
 make firmware     # link build/blinky.bin, selftest.bin, button.bin, i2cscan.bin and i2cloop.bin for the board
 ```
 
-CI (`.github/workflows/ci.yml`) runs `test`, `arm-check` and `lint` on every push.
+CI (`.github/workflows/ci.yml`) runs `test`, `arm-check`, `lint` and `firmware` on every push.
 
 ## Running on the board
 
@@ -112,8 +112,9 @@ boot: 72 MHz clock OK
 `build/blinky.bin` was flashed first. After reset it printed the 72 MHz boot message over USART1 and then
 a running seconds count. The on-board LED on PC13 blinked once per second, and the USB-serial adapter's
 TX light flashed in step with each line. Over about 30 seconds the count matched a phone stopwatch,
-which roughly confirms the 72 MHz clock: if the PLL had not engaged and the chip were still on its
-8 MHz internal clock, the count would have run about 9 times slower.
+which agrees with a 1 kHz tick. On its own this does not prove the 72 MHz clock, because the firmware
+recomputes SysTick for 8 MHz if the PLL fails. What does: the boot line (the hardware reported the PLL as
+the system clock) and clean text at 115200 baud (the baud divider assumes 72 MHz).
 
 ### Button test (Blue Pill, December 2026)
 
@@ -159,9 +160,10 @@ at fault: recomputing the same raw reading with VDDA = 3.3 V gives about 27 °C.
 
 Fix: `examples/selftest/main.c` now uses a per-board constant, `VREFINT_MV` (1070 for this board,
 1200 for a genuine ST part), instead of a hard-coded 1.20 V. With it the check passes and the
-temperature reads a plausible 27.3 °C. Note that VDDA ≈ 3300 mV follows from calibrating against an
-assumed 3.3 V supply; the independent confirmation is the temperature. Measuring the 3.3 V pin with a
-multimeter is still to do.
+temperature reads a plausible 27.3 °C. Note that VDDA of about 3300 mV is true by construction, because `VREFINT_MV` was chosen to make it so, and the
+temperature reuses that same VDDA, so it is not an independent confirmation either. Two explanations fit the
+readings equally: a part with a low internal reference, or a real supply that is not 3.3 V. Measuring the
+3V3 pin with a multimeter will tell them apart and is still to do.
 
 ## Design decisions
 
@@ -216,7 +218,7 @@ Honest list of what this project does **not** do:
 - **UART:** polled TX, 8N1 only, no hardware flow control. **PWM:** TIM2-4 only (TIM1 needs extra output-enable
   setup). **ADC:** ADC1, software-triggered single reads, no scan mode or DMA. **SPI:** master only, 8-bit,
   chip select is the caller's job. **I2C:** master only, 7-bit addresses, no repeated start, bus errors and
-  arbitration loss not handled. **EXTI:** no debouncing; callbacks run in interrupt context.
+  arbitration loss not handled. **EXTI:** the driver does no debouncing (the button example debounces in application code); callbacks run in interrupt context.
 - **No DMA, no low-power modes.**
 - **Vrefint varies between boards.** VDDA measurement relies on a per-board `VREFINT_MV` value;
   boards with compatible (non-ST) chips may need their own (see the hardware finding above).
@@ -234,7 +236,7 @@ Confirmed on a Blue Pill with the blinky and self-test firmware (December 2026):
   the same clock, so this is not an independent frequency measurement)
 - [x] UART: USART1 console at 115200 (TX and RX), USART2 loopback 8/8 bytes with no line errors
 - [x] PWM to EXTI: TIM3 output on PA6 counted by a rising-edge interrupt on PA7
-- [x] ADC: calibration, internal temperature sensor and Vrefint (see the hardware finding above)
+- [x] ADC: calibration runs and the internal channels convert and repeat (absolute accuracy not yet verified, see the hardware finding above)
 - [x] SPI: SPI2 loopback, 8/8 bytes
 - [x] GPIO: alternate-function and input modes used by all of the above
 - [x] GPIO: read a button (button test: PA0 to GND with the internal pull-up, 20 ms polling debounce, 10/10 presses in three runs)
