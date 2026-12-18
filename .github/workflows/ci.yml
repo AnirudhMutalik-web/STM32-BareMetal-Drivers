@@ -15,3 +15,5 @@ jobs:
         run: make lint
       - name: Build example firmware
         run: make firmware
+      - name: Build example firmware
+        run: make firmware
